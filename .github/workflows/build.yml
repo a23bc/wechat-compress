@@ -1,0 +1,48 @@
+name: Build IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'App/**'
+      - 'project.yml'
+      - 'entitlements.plist'
+      - '.github/workflows/build.yml'
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: brew install xcodegen ldid
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build unsigned
+        run: >
+          xcodebuild
+          -project WeChatCompress.xcodeproj
+          -target WeChatCompress
+          -sdk iphoneos
+          -configuration Release
+          -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_REQUIRED=NO
+          CODE_SIGN_IDENTITY=""
+          build
+      - name: Fake-sign with entitlements (ldid)
+        run: |
+          APP=$(find build -name "WeChatCompress.app" -type d | head -1)
+          echo "found app: $APP"
+          test -n "$APP"
+          ldid -S entitlements.plist "$APP/WeChatCompress"
+      - name: Package IPA
+        run: |
+          APP=$(find build -name "WeChatCompress.app" -type d | head -1)
+          mkdir -p Payload
+          cp -r "$APP" Payload/
+          zip -qry WeChatCompress.ipa Payload
+          ls -la WeChatCompress.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: WeChatCompress.ipa
